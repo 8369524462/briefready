@@ -1,0 +1,6 @@
+{
+  "name": "BriefReady",
+  "description": "AI-powered project clarity platform that turns unclear client requests into evidence-linked requirements, priority-based gap detection, and editable project briefs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

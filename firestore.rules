@@ -1,0 +1,310 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidProjectType(val) {
+      return val in [
+        'Website',
+        'Mobile Application',
+        'E-commerce',
+        'Software',
+        'Business Platform',
+        'Other'
+      ];
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'theme',
+          'defaultProjectType',
+          'preferredLanguage',
+          'emailNotifications',
+          'defaultDashboardView',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'theme',
+          'defaultProjectType',
+          'preferredLanguage',
+          'emailNotifications',
+          'defaultDashboardView',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.theme in ['light', 'dark', 'system']
+        && isValidProjectType(data.defaultProjectType)
+        && data.preferredLanguage is string
+        && data.preferredLanguage.size() >= 2
+        && data.preferredLanguage.size() <= 40
+        && data.emailNotifications is bool
+        && data.defaultDashboardView in ['overview', 'projects', 'analysis']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBriefMap(b) {
+      return b is map
+        && b.keys().hasAll([
+          'projectName',
+          'projectOverview',
+          'projectObjectives',
+          'confirmedRequirements',
+          'unclearRequirements',
+          'missingInformation',
+          'deliverables',
+          'projectConstraints',
+          'acceptanceCriteria',
+          'clarificationQuestions'
+        ])
+        && b.keys().hasOnly([
+          'projectName',
+          'projectOverview',
+          'projectObjectives',
+          'confirmedRequirements',
+          'unclearRequirements',
+          'missingInformation',
+          'deliverables',
+          'projectConstraints',
+          'acceptanceCriteria',
+          'clarificationQuestions'
+        ])
+        && b.projectName is string && b.projectName.size() >= 1 && b.projectName.size() <= 200
+        && b.projectOverview is string && b.projectOverview.size() >= 1 && b.projectOverview.size() <= 4000
+        && b.projectObjectives is list && b.projectObjectives.size() <= 30
+        && (b.projectObjectives.size() == 0 || b.projectObjectives[0] is string)
+        && b.confirmedRequirements is list && b.confirmedRequirements.size() <= 50
+        && (b.confirmedRequirements.size() == 0 || b.confirmedRequirements[0] is string)
+        && b.unclearRequirements is list && b.unclearRequirements.size() <= 50
+        && (b.unclearRequirements.size() == 0 || b.unclearRequirements[0] is string)
+        && b.missingInformation is list && b.missingInformation.size() <= 50
+        && (b.missingInformation.size() == 0 || b.missingInformation[0] is string)
+        && b.deliverables is list && b.deliverables.size() <= 50
+        && (b.deliverables.size() == 0 || b.deliverables[0] is string)
+        && b.projectConstraints is list && b.projectConstraints.size() <= 30
+        && (b.projectConstraints.size() == 0 || b.projectConstraints[0] is string)
+        && b.acceptanceCriteria is list && b.acceptanceCriteria.size() <= 30
+        && (b.acceptanceCriteria.size() == 0 || b.acceptanceCriteria[0] is string)
+        && b.clarificationQuestions is list && b.clarificationQuestions.size() <= 50
+        && (b.clarificationQuestions.size() == 0 || b.clarificationQuestions[0] is string);
+    }
+
+    function isValidAnalysisMap(a) {
+      return a is map
+        && a.keys().hasAll([
+          'isValidRequest',
+          'validationMessage',
+          'suggestedProjectName',
+          'detectedProjectType',
+          'summary',
+          'confirmedRequirements',
+          'unclearRequirements',
+          'missingInformation',
+          'deliverables',
+          'clarificationQuestions',
+          'brief'
+        ])
+        && a.keys().hasOnly([
+          'isValidRequest',
+          'validationMessage',
+          'suggestedProjectName',
+          'detectedProjectType',
+          'summary',
+          'confirmedRequirements',
+          'unclearRequirements',
+          'missingInformation',
+          'deliverables',
+          'clarificationQuestions',
+          'brief'
+        ])
+        && a.isValidRequest is bool
+        && a.validationMessage is string && a.validationMessage.size() <= 1000
+        && a.suggestedProjectName is string && a.suggestedProjectName.size() >= 1 && a.suggestedProjectName.size() <= 200
+        && isValidProjectType(a.detectedProjectType)
+        && a.summary is string && a.summary.size() >= 1 && a.summary.size() <= 1500
+        && a.confirmedRequirements is list && a.confirmedRequirements.size() <= 50
+        && (a.confirmedRequirements.size() == 0 || a.confirmedRequirements[0] is map)
+        && a.unclearRequirements is list && a.unclearRequirements.size() <= 50
+        && (a.unclearRequirements.size() == 0 || a.unclearRequirements[0] is map)
+        && a.missingInformation is list && a.missingInformation.size() <= 50
+        && (a.missingInformation.size() == 0 || a.missingInformation[0] is map)
+        && a.deliverables is list && a.deliverables.size() <= 50
+        && (a.deliverables.size() == 0 || a.deliverables[0] is map)
+        && a.clarificationQuestions is list && a.clarificationQuestions.size() <= 50
+        && (a.clarificationQuestions.size() == 0 || a.clarificationQuestions[0] is map)
+        && isValidBriefMap(a.brief);
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'projectName',
+          'projectType',
+          'originalRequest',
+          'status',
+          'analysis',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'projectName',
+          'projectType',
+          'originalRequest',
+          'additionalContext',
+          'status',
+          'analysis',
+          'userNotes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == projectId
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.projectName is string
+        && data.projectName.size() >= 1
+        && data.projectName.size() <= 200
+        && isValidProjectType(data.projectType)
+        && data.originalRequest is string
+        && data.originalRequest.size() >= 1
+        && data.originalRequest.size() <= 20000
+        && (!('additionalContext' in data) || (data.additionalContext is string && data.additionalContext.size() <= 10000))
+        && data.status in ['draft', 'active', 'archived']
+        && (!('userNotes' in data) || (data.userNotes is string && data.userNotes.size() <= 15000))
+        && isValidAnalysisMap(data.analysis)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /userSettings/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'theme',
+          'defaultProjectType',
+          'preferredLanguage',
+          'emailNotifications',
+          'defaultDashboardView',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isValidId(projectId)
+        && isVerified()
+        && isValidProject(incoming(), projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isVerified()
+        && existing().userId == request.auth.uid
+        && isValidProject(incoming(), projectId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().originalRequest == existing().originalRequest
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'projectName',
+          'projectType',
+          'status',
+          'analysis',
+          'userNotes',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(projectId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+  }
+}
